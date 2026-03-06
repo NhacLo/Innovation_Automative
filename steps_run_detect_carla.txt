@@ -1,0 +1,41 @@
+Step1 : Open Terminal of CMD on windown.
+        Open Terminal of Ubuntu WSL
+           - At terminal of Windown : 
+                      - cd C:\pixi_ws
+                        pixi shell
+                      - call C:\pixi_ws\ros2-windows\local_setup.bat
+                   -> Tao moi truong ROS2 tren windown.
+                      - cd C:\mydetect
+                      - set ROS_DOMAIN_ID=30
+                      - python detect_function_test.py
+            - At terminal of Ubuntu:
+                      - run :  source /opt/ros/humble/setup.bash -> khoi tao moi truong ros2
+                               export ROS_DOMAIN_ID=30
+                               ros2 topic echo /gender_detection
+                    -> kiem tra 2 ros2 da ket noi chua
+Step2 : 
+      - Run server carla: CarLaEU4.exe.
+      - Open another terminal Ubuntu : 
+                - run : source ~/carla-ros-bridge/install/setup.bash -> tao moi truong ros_bridge
+                - run : ros2 launch carla_ros_bridge carla_ros_bridge.launch.py synchronous_mode:=Fasle  host:=172.27.224.1 passive:=true
+                   -> ket noi server with ubuntu
+Step3 :
+       - Open termianl of Ubuntu:
+                 - run : source /opt/ros/humble/setup.bash -> tao moi truong ros2 cho ubuntu
+                 - run : export ROS_DOMAIN_ID=30
+                 - run : cd ~/carla-ros-bridge/src/ros-bridge/automatic_control -> chuyen vao thu muc luu automatic_control.py
+                 - run : export PYTHONPATH=$PYTHONPATH:/mnt/c/calar_latest/CARLA_0.9.16/PythonAPI/carla:/mnt/c/calar_latest/CARLA_0.9.16/PythonAPI/carla/agents
+                   -> tao duong dan cho file automatic_control.py
+
+                 - run : python3 automatic_control.py --host 172.27.224.1 --agent Basic --loop -> tao client la xe tich hop lai tu dong
+Step4: 
+      - nhan q tai cua so cammare detect : -> unbuntu nhan lable ON/OFF de control client.
+run for nhan dien cu chi
+      C:\detect_cuchi
+      set PYTHONNOUSERSITE=1
+     - Ubuntu 
+           cd ~/carla-ros-bridge/src/ros-bridge/control_with_gesture -> chuyen vao thu muc chua chuong trinh 
+           run : python3 gesture_control.py --host 172.27.224.1.
+- link download ROS2 KILTED tren windown : https://docs.ros.org/en/kilted/Installation/Windows-Install-Binary.html
+- link download ROS2 HUMBLE tren window  : https://docs.ros.org/en/humble/Installation/Ubuntu-Install-Debs.html
+- 

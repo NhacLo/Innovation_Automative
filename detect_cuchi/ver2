@@ -1,0 +1,119 @@
+import cv2
+import mediapipe as mp
+import math
+
+# Khởi tạo MediaPipe
+mp_drawing = mp.solutions.drawing_utils
+mp_hands = mp.solutions.hands
+mp_drawing_styles = mp.solutions.drawing_styles
+
+# Biến toàn cục để lưu vị trí cũ của ngón trỏ
+prev_x = None
+
+def is_finger_extended(hand_landmarks, tip_idx, dip_idx, mcp_idx):
+    """Kiểm tra ngón tay có đang giơ lên không dựa trên trục Y"""
+    tip = hand_landmarks.landmark[tip_idx]
+    dip = hand_landmarks.landmark[dip_idx]
+    mcp = hand_landmarks.landmark[mcp_idx]
+    return tip.y < dip.y < mcp.y
+
+def detect_gesture(hand_landmarks, handedness):
+    global prev_x
+    
+    # 1. Kiểm tra trạng thái các ngón (True là giơ, False là gập)
+    index_up = is_finger_extended(hand_landmarks, mp_hands.HandLandmark.INDEX_FINGER_TIP, 
+                                  mp_hands.HandLandmark.INDEX_FINGER_DIP, 
+                                  mp_hands.HandLandmark.INDEX_FINGER_MCP)
+    middle_up = is_finger_extended(hand_landmarks, mp_hands.HandLandmark.MIDDLE_FINGER_TIP, 
+                                   mp_hands.HandLandmark.MIDDLE_FINGER_DIP, 
+                                   mp_hands.HandLandmark.MIDDLE_FINGER_MCP)
+    ring_up = is_finger_extended(hand_landmarks, mp_hands.HandLandmark.RING_FINGER_TIP, 
+                                 mp_hands.HandLandmark.RING_FINGER_DIP, 
+                                 mp_hands.HandLandmark.RING_FINGER_MCP)
+    pinky_up = is_finger_extended(hand_landmarks, mp_hands.HandLandmark.PINKY_TIP, 
+                                  mp_hands.HandLandmark.PINKY_DIP, 
+                                  mp_hands.HandLandmark.PINKY_MCP)
+
+    # 2. Logic BRAKE: Nắm đấm (không ngón nào giơ)
+    if not any([index_up, middle_up, ring_up, pinky_up]):
+        prev_x = None
+        return "BRAKE_ON"
+
+    # 3. Logic ĐIỀU HƯỚNG: Chỉ khi duy nhất ngón trỏ giơ lên
+    if index_up and not any([middle_up, ring_up, pinky_up]):
+        index_tip = hand_landmarks.landmark[mp_hands.HandLandmark.INDEX_FINGER_TIP]
+        index_mcp = hand_landmarks.landmark[mp_hands.HandLandmark.INDEX_FINGER_MCP]
+        current_x = index_tip.x
+        
+        gesture = "STAY" # Trạng thái chờ
+
+        # Kiểm tra Kéo Trái/Phải (Dựa trên sự thay đổi vị trí giữa các khung hình)
+        if prev_x is not None:
+            dx = current_x - prev_x
+            # Ngưỡng (threshold) 0.01 - 0.03 để tránh nhiễu do tay run
+            if dx > 0.015:
+                # Lưu ý: Vì ảnh bị flip nên dx dương có thể là Left hoặc Right tùy cảm nhận
+                # Nếu chạy thấy ngược, hãy đổi tên "LEFT" và "RIGHT" cho nhau
+                gesture = "RIGHT"
+            elif dx < -0.015:
+                gesture = "LEFT"
+            else:
+                # Nếu không kéo ngang, kiểm tra Tiến/Lùi (Dựa trên trục Y so với khớp MCP)
+                if index_tip.y < index_mcp.y - 0.1:
+                    gesture = "GO_AHEAD"
+                elif index_tip.y > index_mcp.y + 0.05:
+                    gesture = "GO_BACK"
+        
+        prev_x = current_x
+        return gesture
+
+    prev_x = None
+    return "UNKNOWN"
+
+# --- CHƯƠNG TRÌNH CHÍNH ---
+cap = cv2.VideoCapture(0)
+with mp_hands.Hands(
+        model_complexity=0,
+        min_detection_confidence=0.7,
+        min_tracking_confidence=0.7,
+        max_num_hands=1) as hands:
+    
+    while cap.isOpened():
+        success, image = cap.read()
+        if not success: continue
+
+        # Tiền xử lý ảnh
+        image = cv2.flip(image, 1) # Lật ảnh trước để tính toán đồng nhất với mắt nhìn
+        image.flags.writeable = False
+        image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        results = hands.process(image)
+
+        image.flags.writeable = True
+        image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+
+        if results.multi_hand_landmarks:
+            for hand_landmarks, handedness in zip(results.multi_hand_landmarks, results.multi_handedness):
+                # Vẽ xương cá
+                mp_drawing.draw_landmarks(
+                    image, hand_landmarks, mp_hands.HAND_CONNECTIONS,
+                    mp_drawing_styles.get_default_hand_landmarks_style(),
+                    mp_drawing_styles.get_default_hand_connections_style())
+
+                # Nhận diện cử chỉ
+                hand_label = handedness.classification[0].label
+                gesture = detect_gesture(hand_landmarks, hand_label)
+
+                # Hiển thị thông tin
+                h, w, _ = image.shape
+                wrist = hand_landmarks.landmark[mp_hands.HandLandmark.WRIST]
+                cx, cy = int(wrist.x * w), int(wrist.y * h)
+                
+                cv2.putText(image, f"{hand_label}: {gesture}", (cx - 50, cy - 30),
+                            cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
+
+        cv2.imshow('Gesture Control', image)
+        if cv2.waitKey(5) & 0xFF == 27:
+            break
+
+cap.release()
+cv2.destroyAllWindows()
